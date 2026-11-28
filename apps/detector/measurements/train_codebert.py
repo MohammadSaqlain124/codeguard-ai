@@ -13,11 +13,11 @@ fail loudly and early on bad input rather than halfway through an epoch.
 Expect to fix something the first time you run it. Run it on a small slice
 first:
 
-    python ml/train_codebert.py --corpus ai_corpus --limit 40 --epochs 1
+    python measurements/train_codebert.py --corpus ai_corpus --limit 40 --epochs 1
 
 Then the real run, on Colab with a GPU:
 
-    python ml/train_codebert.py --corpus ai_corpus --out runs/layer3
+    python measurements/train_codebert.py --corpus ai_corpus --out runs/layer3
 
 DESIGN NOTES
 
@@ -45,6 +45,7 @@ import argparse
 import json
 import math
 import os
+import random
 
 from baseline_classifier import group_items, roc_auc
 
@@ -150,12 +151,41 @@ def expected_calibration_error(probs, labels, bins=10):
     return total
 
 
+def take_limited(items, limit, seed=0):
+    """A smaller corpus for a smoke test, that still holds both classes.
+
+    ai_corpus.py writes every human file before any AI file, so items[:limit]
+    is all human and check_splits refuses to train on it. That is what the
+    --limit 40 command in this file's own docstring used to do.
+
+    Whole groups are taken instead, in a shuffled order, so the grouping
+    invariant survives and both labels turn up. Taking continues past the
+    limit if only one label has appeared, because a one class corpus is not
+    a smaller corpus, it is a broken one.
+    """
+    if not limit or limit >= len(items):
+        return items
+
+    by_group = {}
+    for row, gid in zip(items, group_items(items), strict=True):
+        by_group.setdefault(gid, []).append(row)
+
+    order = sorted(by_group)
+    random.Random(seed).shuffle(order)
+
+    taken, labels = [], set()
+    for gid in order:
+        if len(taken) >= limit and len(labels) > 1:
+            break
+        taken.extend(by_group[gid])
+        labels.update(row["label"] for row in by_group[gid])
+    return taken
+
+
 def load_corpus(corpus, limit=0):
     with open(os.path.join(corpus, "manifest.json"), encoding="utf-8") as handle:
         manifest = json.load(handle)
-    items = manifest["items"]
-    if limit:
-        items = items[:limit]
+    items = take_limited(manifest["items"], limit)
     for row in items:
         with open(os.path.join(corpus, row["file"]), encoding="utf-8") as handle:
             row["text"] = handle.read()
@@ -164,8 +194,6 @@ def load_corpus(corpus, limit=0):
 
 def three_way_split(items, seed):
     """Train, validation and test, splitting whole groups."""
-    import random
-
     group_ids = group_items(items)
     by_group = {}
     for row, gid in zip(items, group_ids, strict=True):

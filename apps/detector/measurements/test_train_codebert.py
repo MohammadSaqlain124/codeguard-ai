@@ -4,8 +4,8 @@ Unit tests for the parts of train_codebert.py that do not need torch.
 The training loop itself cannot be tested without a GPU, so everything around
 it is tested here against values worked out by hand. Run with:
 
-    python -m pytest ml/test_train_codebert.py -q
-    python ml/test_train_codebert.py          # works without pytest too
+    python -m pytest measurements/test_train_codebert.py -q
+    python measurements/test_train_codebert.py   # works without pytest too
 """
 
 import math
@@ -16,8 +16,18 @@ from train_codebert import (
     expected_calibration_error,
     fit_temperature,
     pool,
+    take_limited,
     windows,
 )
+
+
+def corpus(humans, ais):
+    """A manifest in the order ai_corpus.py writes one: humans, then AI."""
+    rows = [{"id": i, "label": "human", "grade": "human", "origin": f"h{i}"}
+            for i in range(humans)]
+    rows += [{"id": humans + i, "label": "ai", "grade": "grade1_raw",
+              "origin": f"a{i}"} for i in range(ais)]
+    return rows
 
 
 def test_windows_short_input_is_one_window():
@@ -198,6 +208,40 @@ def test_check_splits_catches_a_grade3_host_leaking():
             _row(6, "human", "f")]
     problems = check_splits(train, val, test)
     assert any("more than one" in p for p in problems)
+
+
+def test_limit_keeps_both_classes():
+    # the bug this replaced: items[:limit] over a manifest that writes every
+    # human file first is all human, and check_splits then refuses to train
+    rows = corpus(humans=96, ais=60)
+    assert len({r["label"] for r in rows[:40]}) == 1, "the manifest is ordered"
+
+    taken = take_limited(rows, 40)
+    assert len({r["label"] for r in taken}) == 2
+
+
+def test_limit_takes_roughly_what_was_asked():
+    rows = corpus(humans=96, ais=60)
+    taken = take_limited(rows, 40)
+    # whole groups, so it overshoots a little rather than splitting one
+    assert 40 <= len(taken) <= 50
+
+
+def test_limit_of_zero_takes_everything():
+    rows = corpus(humans=10, ais=10)
+    assert take_limited(rows, 0) is rows
+
+
+def test_limit_larger_than_the_corpus_takes_everything():
+    rows = corpus(humans=5, ais=5)
+    assert take_limited(rows, 999) is rows
+
+
+def test_limit_is_stable_for_a_seed():
+    rows = corpus(humans=96, ais=60)
+    first = [r["id"] for r in take_limited(rows, 40, seed=7)]
+    second = [r["id"] for r in take_limited(rows, 40, seed=7)]
+    assert first == second
 
 
 def main():
