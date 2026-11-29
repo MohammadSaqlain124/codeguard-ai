@@ -4,13 +4,41 @@ Written 27 October 2026, Day 37, from `apps/api/package.json`, `apps/api/tests/h
 and `infra/docker-compose.yml`. Every claim here was read out of the repository,
 not recalled.
 
-**278 tests: 155 in the API (vitest), 123 in the detector (pytest).**
+**276 tests: 155 in the API (vitest), 121 in the detector (pytest).**
+
+Was 278 until 24 November 2026, when `shortlist_pairs` was removed from
+`app/prefilter.py` as dead code and its two tests went with it. The function
+was written, tested and never called.
 
 **CI runs the whole suite as of 01 November 2026.** The workflow has four jobs:
 API typecheck and production audit, **API tests**, detector lint and tests, and
-web typecheck. The gate covers all 278. Until 01 November it covered 123 — the
+web typecheck. The gate covers all 276. Until 01 November it covered the
+detector suite alone — the
 API tests job did not exist — so any green badge before that date means "the
 types check and the detector passes". See Files 105 and 106.
+
+
+---
+
+## The tests the gate does not run
+
+`apps/detector/pyproject.toml` sets `testpaths = ["tests"]`, so `pytest` and the
+pre-push hook collect `apps/detector/tests` and nothing else. The evaluation
+scripts in `apps/detector/measurements` carry **30 further tests** that no gate
+will catch, and they have to be run by hand:
+
+```
+cd E:\Projects\CodeGuard_AI\apps\detector
+.\.venv\Scripts\Activate.ps1
+python measurements/test_train_codebert.py
+```
+
+Expect `30 passed, 0 failed`. The file runs with or without pytest: it has its
+own `main()` so it works in an environment where only the standard library is
+installed.
+
+Run it after touching anything in `measurements/`. A break there will not turn
+the build red, which is exactly why it is easy to miss.
 
 ---
 
@@ -132,7 +160,7 @@ addressed. The other is raised inside starlette itself and is not ours.
 
 ## State as of this document
 
-**Detector suite: 123 passed, 28 October, in 2.7 seconds.** The whole Layer 1
+**Detector suite: 121 passed, 24 November, in 1.17 seconds.** The whole Layer 1
 tier — parsing, normalisation, tree edit distance, the prefilter, unit matching,
 the style features and both HTTP endpoints — is green. Whatever the API suite
 turns up, it is not there.
