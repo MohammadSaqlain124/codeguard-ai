@@ -1,11 +1,56 @@
 # CodeGuard AI — project status
 
-Written 22 October 2026, Day 34. **Revised 27 October 2026, Day 37**, at 104
-numbered files in `docs/PROJECT_NOTES.md`. Every figure here was read out of the
+Written 22 October 2026, Day 34. Revised 27 October 2026, Day 37. **Revised
+again 29 November 2026**, below. Every figure here was read out of the
 repository on one of those dates, not recalled.
 
 The 27 October revision corrects two statements about Layer 2 in section 3 that
 described a system this project does not have. See File 104.
+
+---
+
+## 0. What changed since 27 October
+
+Sections 1 to 12 are the 27 October snapshot and are left as written. Where
+they disagree with this section, **this section is correct.** Five things moved.
+
+**1. It is deployed.** The web app, API, background worker and detection service
+run on Render against a managed MongoDB cluster and a managed Redis instance,
+reachable at <https://codeguard-web-fa15.onrender.com>. Section 10 describes a
+system that only ran locally.
+
+**2. Object storage is gone.** Submitted files live in MongoDB as of 15
+November. Submissions are capped at 256 KB and a document holds 16 MB, so the
+dependency was not justified. `storage/minio.ts` became `storage/fileStore.ts`
+and six files changed with it. `infra/docker-compose.yml` still defines the
+service, which is now dead configuration.
+
+**3. Layer 3 was measured, and it is not deployed.** The logistic baseline
+reaches ROC AUC 0.9521 overall with 93.2% specificity, but **37.5% on AI code
+mixed into a human file**. Layer 2 fails in the same place by a different method
+on a different corpus. `w3` is configured and recorded on every result and
+nothing fills it. The transformer model has never been trained and no
+transformer figure exists.
+
+**4. Several figures were retracted.** Three sets — the 2.27x/3.15x lifts, the
+0.766/0.909 AUC pair, and the 0.4772/0.5402/0.6128/0.4968 set — each traced to
+no committed script. There is currently **no ROC AUC for Layer 1, Layer 2 or
+the RPS**. The denominator comparison was run for the first time on 26 November
+and found the two denominators indistinguishable at ranking (p = 0.42); the
+cohort spread is retained because it never hit the variance floor where the
+student's own spread hit it in 3.6% of scores.
+
+**5. The Android client exists.** Kotlin with Jetpack Compose and Material 3,
+four screens, against the same deployed API. Its source is **not yet in this
+repository**.
+
+Test counts: **276**, not 278. Two tests went with `shortlist_pairs` when it was
+removed as dead code on 24 November. See `docs/TESTING.md`.
+
+Still open: training the transformer, redesigning Layer 2 to measure per
+function rather than per file, the Android source, and the research-novelty
+wording in Chapter 1 s1.4, Chapter 2 s2.7 and Chapter 8 s8.6, which needs a
+conversation with Mr. Ashish Sharma rather than a unilateral edit.
 
 ---
 
