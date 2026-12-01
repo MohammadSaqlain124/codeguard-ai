@@ -10943,3 +10943,319 @@ useful: **this project has now retracted three separate sets of figures from
 one deleted script, and each was found by a different accident.** Nobody ever
 audited the comments. The remaining question is not whether more exist but
 where else a number was written down once and never re-read.
+
+---
+
+## 15-11-2026 — Deployed, and the storage layer swapped out
+
+Dated and unnumbered, like entries 106 to 111. The day counter is still
+unresolved.
+
+**It is live.** MongoDB Atlas, a Render Key Value instance for the queue, and
+three Render services: the Node API, the worker, and the Docker detector. Web
+front end on Render static hosting. All four reachable on the public internet.
+
+Four things went wrong on the way and each taught something.
+
+**`npm ci` skipped devDependencies** because Render applies `NODE_ENV=production`
+during the build, and `npm ci` honours it. Diagnosed by counting the lockfile
+rather than guessing: 153 production-on-linux packages against Render's reported
+151, and 271 for the full tree. Fixed with `npm ci --include=dev`.
+
+**Render's Language set to Docker hid the Build and Start Command fields.**
+`apps/api/Dockerfile` ends `CMD ["node","dist/server.js"]` — the server only, no
+worker. Had that gone unnoticed, every submission would have sat at `queued`
+for ever and the failure would have looked like a detector problem.
+
+**A real MongoDB password was committed in `infra/.env.example`.** The
+repository is public. Removed, and the history checked with `git log -S`. The
+password must not be reused on Atlas.
+
+**Object storage removed.** `storage/minio.ts` became `storage/fileStore.ts`:
+submitted files now live in a MongoDB collection. A submission is capped at
+256 KB and a document holds 16 MB, so the dependency was never justified.
+
+Two lessons from that swap, both mine to own. I quoted it as "four functions,
+nothing that calls them changes" — `storageClient` was exported and used by two
+test files, so it was six files. And the typecheck then failed twice, on
+`services/baseline.ts` and on a second `emptyTestBucket()` at `helpers.ts:98`.
+Same root cause both times: **I treated a partial view of the repository as a
+complete one.** Fixed by mirroring all 67 files and grepping exhaustively
+instead of grepping what happened to be open. 155/155 green after.
+
+A Supabase alternative was proposed and withdrawn the same day. The claim was
+that it would be a no-code-change swap. Installing `minio@8.0.7` and actually
+trying it: `path in endPoint: REJECTED -> Invalid endPoint`. The claim was
+wrong and the only way to find out was to run it.
+
+---
+
+## 16-11-2026 — The 502, and a date field that refused every date
+
+**The detector returned 502 and it was not a cold start.** The logs said so:
+asleep since 16:53 on the 15th with no wake since, and `Detected a new open port
+HTTP:8000` repeating. The Dockerfile hardcoded `--port 8000` and ignored
+Render's `$PORT`, so the platform was health-checking a port nothing was bound
+to. Fixed:
+
+```
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --timeout-graceful-shutdown 30"]
+```
+
+`exec` so uvicorn becomes PID 1 and receives the stop signal directly.
+
+**Assignment creation rejected every due date as invalid.** A
+`datetime-local` input with the time half left at `--:--` submits an empty
+value. Fixed with a `defaultDue()` that pre-fills +7 days at 23:59.
+
+Swagger UI put behind an `ENABLE_API_DOCS` flag so Shubham could read and test
+the API without the docs being open on a public deployment by default.
+
+---
+
+## 17-11-2026 — Reading the code back, and finding what it does not do
+
+Revision day before the practical. Walking every layer line by line, in
+chronological order, turned up four things that no amount of re-reading the
+documents would have.
+
+**`shortlist_pairs` is dead code.** `app/prefilter.py` defines a two-sided
+shortlist with a careful docstring about a starvation bug. Nothing calls it.
+`TOP_K_UNITS = 5` appears only where it is set. The live path scores *every*
+unit pairing with `quick_similarity` in `units.py`, and `rank` is used one
+level up in `main.py` to pick which candidate **files** get a deep comparison.
+
+I had twice described the bidirectional shortlist as part of Layer 1, and
+praised the starvation reasoning as a design decision. It is a design decision
+in a function that does not run. Caught by grepping before explaining rather
+than after.
+
+**The order inside a file comparison is match → prune → APTED**, not
+prune → APTED → match. I had it backwards too.
+
+**`interpretability.py` does not exist.** The project finding attributes
+Layer 2's ROC AUC of 0.4772 — and Layer 1's 0.5402 and 0.6128, and the RPS's
+0.4968 — to that script. The measurements folder holds twenty files and that is
+not one of them. Searching every script for AUC-computing code finds only
+`baseline_classifier.py` and `train_codebert.py`, both Layer 3, and
+`denominator.py`, never run.
+
+**That is the fourth set of figures from the same cause.** Written into a
+document, never produced by a committed script, authoritative-looking for
+weeks.
+
+**The scored-feature justification does not replicate.** `behavioural.ts`
+justifies its four features by an F ratio on 60 files from 7 repositories, and
+claims 87.9% author identification with four against 78.8% with ten. The
+204-file run across 15 repositories in `measurements/README.md` measures the
+opposite: every applicable feature beats the fixed four in both languages,
+3.88x against 2.80x in Java and 5.56x against 2.91x in Python. And
+`blank_line_ratio`, made the top feature at 2.73 and the reason the four were
+chosen, comes ninth of ten at 1.08 on its own language.
+
+**Deck v11 and the report.** The deck lost its three flowcharts and gained
+Shubham's Android screenshots — his APK arrived today, Kotlin with Jetpack
+Compose and Material 3, four screens, against the live API. The report's claims
+corrected: the authorship results come from the logistic baseline and not from
+CodeBERT, which has never been trained; the upload cap is 256 KB and not 1 MB;
+the Android client exists. And the closing slide said *"We beep. Faculty
+decide."* — a typo that had survived every review since the metal-detector
+analogy in the README.
+
+---
+
+## 18-11-2026 — The practical
+
+It went well. Every question answered, the live site demonstrated, the code
+explained and followed.
+
+Worth recording why, because it was not luck. The questions that landed were
+the ones about **what the system does not do** — the 37.5% on partial
+substitution, why Layer 3 is measured and not deployed, how a renamed file
+still gets caught. Having the negative results ready, with mechanisms rather
+than excuses, was worth more than the 0.9521.
+
+---
+
+## 24-11-2026 — Eight commits, six of which landed
+
+Cleanup day. Removed `shortlist_pairs` and its two tests, which is why the
+detector suite is 121 and not 123. Corrected both stale comment blocks in
+`behavioural.ts`. Added `measurements/requirements.txt`, because the runtime
+pins are justified by reproducibility and the measurement dependencies were
+pinned nowhere at all — a different scikit-learn could move 0.9521 and nothing
+recorded which one produced it. Retracted the `interpretability.py` figures in
+both documents.
+
+**Two of the eight did not land, and both were instructive.**
+
+`git rm` is all-or-nothing. One pathspec that does not match a tracked file
+aborts the whole command and removes nothing, so v6 and v8 survived because v9
+did not match. And v9 and v10 did not match because they were **never
+tracked** — built, written to disk, never committed. `git rm` only removes what
+git knows about.
+
+The report commit staged nothing, which looked like success and was not. The
+acknowledgement fix — removing a former HOD's name — had been made on the 17th
+while the bridge to the machine was down, so only the extracted single page
+ever reached me. **The corrected report never touched the disk.** The commit
+had nothing to commit because the fix was not there. Written properly and
+verified by reading the file back.
+
+---
+
+## 26-11-2026 — `denominator.py`, finally run
+
+Written 07 November, unit tested, never executed until today. 204 files, 21
+authors with at least five files each, 25 draws, 0 parse failures.
+
+| denominator | median AUC | min | max |
+|---|---|---|---|
+| student's own spread | 0.5989 | 0.5472 | 0.6707 |
+| cohort spread | 0.6047 | 0.5640 | 0.6387 |
+
+Cohort won **10 of 25 draws**, sign test p = 0.42, median paired difference
+**-0.0029**.
+
+The medians and the paired difference disagree in sign, and the paired figure
+is the valid one: the comparison was built paired on purpose, and a median of
+two marginals is not the median of their difference. **Neither denominator
+separates better.** The retracted 0.766/0.909 claim is now measured against
+rather than merely unsupported.
+
+**But the design decision survives on different grounds.** The student's own
+spread hit `VARIANCE_FLOOR` in 3.6% of feature scores against 0.0% for the
+cohort spread, and 9.5% of authors had at least one feature where their own
+spread was exactly zero. A collapsed spread turns the z-score into a real
+difference divided by a constant invented in `behavioural.ts`. So the cohort
+denominator is used **because it never degenerates, not because it ranks
+better.** The first is measured; the second is false.
+
+0.60 is not Layer 2's accuracy and must not travel as one. It belongs to this
+comparison, on whole foreign files — the easiest case the layer faces — and it
+still only reaches 0.60.
+
+**The swapped suppression table, closed.** This project's finding document had
+the last two rows of the direction table relabelled; `measurements/README.md`
+was right. Settled without running anything: the script iterates a fixed tuple
+and prints each row labelled from it, so the order cannot vary. The re-run
+confirmed it.
+
+The mechanism is worth keeping because it makes the ordering checkable. A pair
+drops out when donor and target hold the *same* value, and `max_block_depth` is
+a small integer that ties often, keeping 174 of 214 pairs, while
+`comment_density` is a continuous ratio that rarely ties, keeping 208. **The
+smaller denominator belongs to the integer feature.**
+
+A note added here on the 24th argued the opposite from the grew counts at
+f=0.50. It compared a per-fraction applicability count against an all-pairs
+tie-exclusion count, which are different quantities. Withdrawn.
+
+**A fourth error shape, and it is not the one this project kept finding.** The
+three retractions all had the same cause: a figure with no committed script.
+This one was a *correct* figure **retyped into a second document and reordered
+in the process**. Different failure, different rule: where a table appears
+twice, say which copy is the script's output and which is the transcription, so
+a disagreement is settled by looking at the script.
+
+---
+
+## 29-11-2026 — The documents catch up
+
+The root `README.md` had not been touched since 15 September. It said *"Phase 2
+— authentication and authorisation. In progress. Detection logic is not yet
+implemented."*
+
+It also carried things that were not true: that the two-layer fallback **beats
+MOSS and JPlag**, never measured and the kind of comparative claim the report
+had already withdrawn; Layer 3 as a "fine-tuned CodeBERT classifier"; trust
+weights of 1.0/0.3/0.0 where the code says 1.0/0.6/0.4; MinIO in the
+architecture; Tailwind, Monaco, Retrofit, FCM, pandas, SHAP and Nginx in the
+stack, none of them used; and `packages/`, `harness/`, `ml/`, `scripts/` and
+`apps/mobile/` in a layout where none of those directories exist.
+
+Rewritten, with a Results section that leads with 37.5% rather than 0.9521.
+
+`TESTING.md` corrected to 276 and 121, and given a section on something it had
+never covered: `pyproject.toml` sets `testpaths = ["tests"]`, so the 30
+measurement tests are invisible to the pre-push hook and a break there will not
+turn the build red.
+
+`PROJECT_STATUS.md` given a dated §0 that supersedes the 27 October snapshot,
+following the document's own revision convention rather than rewriting 31 KB
+that would need verifying line by line.
+
+---
+
+## 30-11-2026 to 07-12-2026 — End-semester examinations
+
+**No commits on these dates, and the reason is here rather than in the
+contribution graph.** Seventh-semester end-sem theory papers: BCS071 Java
+Application Development on 30 November, BOE703 MERN Development on 2 December,
+BCS076 Advanced Data Structure and Analysis on 4 December, HAS701 Professional
+Communication on 7 December. All evening shift, 13:30 to 16:30.
+
+Recorded because a gap in a commit history carries no explanation of itself,
+and this log is the place where the explanation belongs.
+
+---
+
+## 01-12-2026 — Object storage finished off
+
+A thread left half-done on 15 November. The application stopped using MinIO
+that day, but `infra/docker-compose.yml` still started the container, bound
+ports 9000 and 9001, held a named volume, and required `MINIO_ROOT_USER` and
+`MINIO_ROOT_PASSWORD` in `.env` — for a service nothing had called in a
+fortnight. Anyone bringing the local stack up was starting it for nothing.
+
+Removed: the service block, both `depends_on` entries, the `MINIO_ENDPOINT`
+passthrough on api and worker, and the `minio_data` volume. Five services left,
+dependency graph re-checked, YAML re-parsed.
+
+**And the file turned out to be the source of an error already corrected
+downstream.** `infra/.env.example` said `MAX_UPLOAD_BYTES=1048576`. The code
+hardcodes 256 KB. **That is where the "1 MB upload cap" in the project report
+came from**, corrected on 17 November in the report while the file that caused
+it went on saying 1 MB.
+
+Worse, the variable is not read at all. `config/env.ts` requires both
+`MAX_UPLOAD_BYTES` and `ALLOWED_EXTENSIONS` with no defaults, so the process
+will not start without them, and `middleware/upload.ts` hardcodes 256 KB, 5000
+lines and the two extensions and reads neither. **Mandatory, validated, and
+ignored.** Value corrected and the situation written into the file, since
+deciding whether the cap should be configurable is a design question and not a
+tidying one.
+
+The pattern this project keeps finding has a new member. Three sets of figures
+with no script behind them; one table retyped and reordered; and now **a
+configuration file that documented a value the code never read, which then
+propagated into the report.** All four are the same underlying thing: something
+written once, never re-read against the thing it describes.
+
+---
+
+**CARRY-OVER, as of 01 December 2026.**
+
+- **Shubham's Android source is not in this repository.** The app is built,
+  deployed, demonstrated and in both the report and the deck. `apps/` holds
+  `api`, `detector` and `web`. Flagged 24 November and still open. Its package
+  name is also still `com.example.myapplication`.
+- **The guide conversation**, unchanged: the contribution wording blocking
+  Chapters 1 s1.4, 2 s2.7 and 8 s8.6; the shared review threshold; the
+  title-page format; and whether to say anything about the untraceable
+  constants.
+- **Train CodeBERT.** Planned for 8 December, after the examinations. The
+  `--limit` bug that would have failed the first smoke test is fixed, so the
+  session should start with a model download rather than a corpus error.
+- **Which report is the submission?** A 26-page docx from `build_report.py` and
+  a 67-page LaTeX report with thirteen DRAFT NOTE panels and three blocked
+  sections. Nobody has decided, and two reports drifting apart is a real risk.
+- `\draftnotesfalse` before any submission build.
+- Nobody has read the 67 pages start to finish.
+- A run that would support `Z_SATURATION`, the variance floors, or the size
+  band. None of the three has one.
+- Redesign Layer 2 per function rather than per file, with a signed comparison.
+  Deliberately deferred; it is a redesign and not a retuning.
+- Day numbering: the notebook's daily log ends at Day 37, 27 October, with Day
+  38 a placeholder, while this file already used Day 38 for 28 October. Every
+  entry since is dated and deliberately unnumbered, including these.
