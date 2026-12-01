@@ -292,8 +292,11 @@ detector in one action.
 ## Known loose ends
 
 - `MONGO_DB` is required by `env.ts` and read by nothing.
-- `infra/docker-compose.yml` still runs MinIO for the local stack, and
-  `infra/.env` still carries the `MINIO_*` values. Both are harmless, since
-  nothing reads them any more, and both should be removed after the practical.
+- `MAX_UPLOAD_BYTES` and `ALLOWED_EXTENSIONS` are the same shape of problem:
+  `env.ts` requires both, `middleware/upload.ts` hardcodes 256 KB, 5000 lines
+  and the two extensions, and reads neither. Either wire them up or drop them.
+- ~~`infra/docker-compose.yml` still runs MinIO.~~ Removed 01 December 2026,
+  along with the `MINIO_*` block in `infra/.env.example`. A local `infra/.env`
+  from before that date keeps its orphan `MINIO_*` lines, which are ignored.
 - A `render.yaml` blueprint would replace the click-through above. Worth doing
   once there is time to test it.
